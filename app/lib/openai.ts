@@ -1,10 +1,22 @@
 import OpenAI from 'openai';
 
-const openai = new OpenAI({
-  apiKey: process.env.OPENROUTER_API_KEY || process.env.OPENAI_API_KEY,
-  baseURL: "https://openrouter.ai/api/v1",
-  dangerouslyAllowBrowser: true,
-});
+let openai: OpenAI | null = null;
+
+function getOpenAIClient(): OpenAI {
+  if (!openai) {
+    const apiKey = process.env.OPENROUTER_API_KEY || process.env.OPENAI_API_KEY;
+    if (!apiKey) {
+      throw new Error('OpenAI API key is required. Please set OPENROUTER_API_KEY or OPENAI_API_KEY environment variable.');
+    }
+    
+    openai = new OpenAI({
+      apiKey,
+      baseURL: "https://openrouter.ai/api/v1",
+      dangerouslyAllowBrowser: true,
+    });
+  }
+  return openai;
+}
 
 export async function generateAdCopy(productDescription: string, style: string = 'modern'): Promise<string[]> {
   try {
@@ -17,7 +29,7 @@ export async function generateAdCopy(productDescription: string, style: string =
     
     Return as a JSON array of strings.`;
 
-    const completion = await openai.chat.completions.create({
+    const completion = await getOpenAIClient().chat.completions.create({
       model: 'google/gemini-2.0-flash-001',
       messages: [
         {
@@ -57,7 +69,7 @@ export async function generatePerformanceScore(copy: string, imageDescription: s
     Consider: clarity, engagement, call-to-action strength, visual appeal.
     Return only a number between 1-100.`;
 
-    const completion = await openai.chat.completions.create({
+    const completion = await getOpenAIClient().chat.completions.create({
       model: 'google/gemini-2.0-flash-001',
       messages: [
         {
