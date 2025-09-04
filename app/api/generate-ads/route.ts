@@ -3,11 +3,23 @@ import { generateAdCopy, generatePerformanceScore } from '../../lib/openai';
 import { uploadImageFromURL } from '../../lib/pinata';
 import OpenAI from 'openai';
 
-const openai = new OpenAI({
-  apiKey: process.env.OPENROUTER_API_KEY || process.env.OPENAI_API_KEY,
-  baseURL: "https://openrouter.ai/api/v1",
-  dangerouslyAllowBrowser: false,
-});
+let openai: OpenAI | null = null;
+
+function getOpenAIClient(): OpenAI {
+  if (!openai) {
+    const apiKey = process.env.OPENROUTER_API_KEY || process.env.OPENAI_API_KEY;
+    if (!apiKey) {
+      throw new Error('OpenAI API key is required. Please set OPENROUTER_API_KEY or OPENAI_API_KEY environment variable.');
+    }
+    
+    openai = new OpenAI({
+      apiKey,
+      baseURL: "https://openrouter.ai/api/v1",
+      dangerouslyAllowBrowser: false,
+    });
+  }
+  return openai;
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -27,7 +39,7 @@ export async function POST(request: NextRequest) {
         const imagePrompt = `Professional marketing image for ${productDescription}, ${style} style, high quality, commercial photography, variation ${i + 1}`;
         
         // Generate image using DALL-E
-        const imageResponse = await openai.images.generate({
+        const imageResponse = await getOpenAIClient().images.generate({
           model: "dall-e-3",
           prompt: imagePrompt,
           n: 1,
@@ -36,8 +48,17 @@ export async function POST(request: NextRequest) {
           style: "natural"
         });
 
-        const generatedImageUrl = imageResponse.data[0].url;
-        if (!generatedImageUrl) continue;
+        // Safe access to response data
+        if (!imageResponse.data || imageResponse.data.length === 0) {
+          console.warn(`No image data returned for variation ${i + 1}`);
+          continue;
+        }
+
+        const generatedImageUrl = imageResponse.data[0]?.url;
+        if (!generatedImageUrl) {
+          console.warn(`No image URL returned for variation ${i + 1}`);
+          continue;
+        }
 
         // Upload to Pinata for permanent storage
         const ipfsUrl = await uploadImageFromURL(generatedImageUrl);
